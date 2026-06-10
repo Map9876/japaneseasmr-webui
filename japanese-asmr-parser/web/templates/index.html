@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASMR Audio Splitter</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --card: #f5f5f5;
+  --border: transparent;
+  --text: #1a1a1a;
+  --text2: #666666;
+  --primary: #1677ff;
+  --primary-dim: #1677ff;
+  --success: #52c41a;
+  --warning: #faad14;
+  --danger: #ff4d4f;
+  --info: #69b1ff;
+  --radius: 0px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height:100vh; }
+
+/* Layout */
+.app { display:flex; flex-direction:column; height:100vh; }
+header { display:flex; align-items:center; justify-content:space-between; padding:12px 20px; background:var(--surface); border-bottom:1px solid #e8e8e8; }
+header h1 { font-size:18px; font-weight:600; color:var(--text); }
+header h1 span { color:var(--primary); }
+.header-actions { display:flex; gap:8px; }
+
+main { display:flex; flex:1; overflow:hidden; }
+.file-list { width:380px; min-width:280px; border-right:1px solid #e8e8e8; overflow-y:auto; background:var(--surface); }
+.detail-panel { flex:1; overflow-y:auto; padding:24px; }
+
+/* Buttons */
+.btn { display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border:1px solid #d9d9d9; border-radius:var(--radius); background:var(--card); color:var(--text); font-size:13px; cursor:pointer; transition:all .15s; }
+.btn:hover { border-color:#bbb; background:#e8e8e8; }
+.btn-primary { background:var(--primary-dim); border-color:var(--primary-dim); color:#fff; }
+.btn-primary:hover { background:#4096ff; border-color:#4096ff; }
+.btn-success { background:#52c41a; border-color:#52c41a; color:#fff; }
+.btn-success:hover { background:#73d13d; }
+.btn-danger { background:#ff4d4f; border-color:#ff4d4f; color:#fff; }
+.btn-danger:hover { background:#ff7875; }
+.btn-sm { padding:4px 10px; font-size:12px; }
+.btn:disabled { opacity:.5; cursor:not-allowed; }
+
+/* File list */
+.list-header { padding:12px 16px; font-size:13px; color:var(--text2); border-bottom:1px solid #e8e8e8; display:flex; justify-content:space-between; align-items:center; }
+.file-item { display:flex; align-items:center; gap:12px; padding:12px 16px; cursor:pointer; border-bottom:1px solid #e8e8e8; transition:background .1s; }
+.file-item:hover { background:var(--card); }
+.file-item.active { background:#e6f4ff; border-left:3px solid var(--primary); }
+.file-icon { font-size:20px; flex-shrink:0; }
+.file-info { flex:1; min-width:0; }
+.file-name { font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.file-meta { font-size:11px; color:var(--text2); margin-top:2px; display:flex; gap:8px; align-items:center; }
+.file-dl-btn { flex-shrink:0; padding:4px 6px; font-size:14px; border:1px solid #d9d9d9; border-radius:var(--radius); background:var(--card); cursor:pointer; opacity:.5; transition:all .15s; }
+.file-item:hover .file-dl-btn { opacity:1; }
+.file-dl-btn:hover { border-color:var(--primary); color:var(--primary); background:#e6f4ff; }
+.badge { display:inline-block; padding:1px 6px; border-radius:0px; font-size:10px; font-weight:600; }
+.badge-rj { background:#e6f4ff; color:var(--primary); }
+.badge-split { background:#f6ffed; color:#52c41a; }
+.badge-pending { background:#fffbe6; color:#d48806; }
+
+/* Detail panel */
+.empty-state { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; color:var(--text2); }
+.empty-state svg { width:64px; height:64px; margin-bottom:16px; opacity:.4; }
+.empty-state p { font-size:14px; }
+
+.detail-card { background:var(--surface); border:none; border-radius:var(--radius); padding:20px; margin-bottom:16px; }
+.detail-card h2 { font-size:16px; margin-bottom:12px; color:var(--text); }
+.detail-card h3 { font-size:14px; margin:16px 0 8px; color:var(--text2); }
+
+.info-grid { display:grid; grid-template-columns:100px 1fr; gap:8px 12px; font-size:13px; }
+.info-label { color:var(--text2); }
+.info-value { color:var(--text); word-break:break-all; }
+
+/* Extract section */
+.extract-section { margin-top:16px; }
+.method-tabs { display:flex; gap:4px; margin-bottom:12px; }
+.method-tab { padding:6px 12px; border-radius:var(--radius); background:var(--card); border:1px solid #d9d9d9; color:var(--text2); font-size:12px; cursor:pointer; transition:all .15s; }
+.method-tab.active { background:var(--primary-dim); border-color:var(--primary-dim); color:#fff; }
+
+textarea { width:100%; min-height:120px; padding:10px; background:var(--card); border:1px solid #d9d9d9; border-radius:var(--radius); color:var(--text); font-size:13px; font-family:monospace; resize:vertical; }
+textarea:focus { outline:none; border-color:var(--primary); }
+
+.api-row { display:flex; gap:8px; margin-top:8px; align-items:center; }
+.api-row input { flex:1; padding:6px 10px; background:var(--card); border:1px solid #d9d9d9; border-radius:var(--radius); color:var(--text); font-size:12px; }
+.api-row input:focus { outline:none; border-color:var(--primary); }
+
+.action-row { display:flex; gap:8px; margin-top:12px; }
+
+/* Chapters preview */
+.chapters-preview { margin-top:16px; }
+.chapters-table { width:100%; border-collapse:collapse; font-size:13px; }
+.chapters-table th { text-align:left; padding:8px 10px; background:var(--card); color:var(--text2); font-weight:500; border-bottom:1px solid #e8e8e8; }
+.chapters-table td { padding:6px 10px; border-bottom:1px solid #e8e8e8; }
+.chapters-table tr:hover td { background:var(--card); }
+
+/* Split files */
+.split-files { margin-top:8px; }
+.split-file { display:flex; align-items:center; gap:8px; padding:4px 0; font-size:12px; color:var(--text2); }
+.split-file::before { content:"♪"; color:var(--success); }
+
+/* Progress */
+.progress-bar { height:4px; background:var(--card); border-radius:0px; margin-top:8px; overflow:hidden; }
+.progress-fill { height:100%; background:var(--primary); border-radius:0px; transition:width .3s; }
+
+/* Empty file list */
+.empty-list { padding:40px 20px; text-align:center; color:var(--text2); font-size:13px; }
+
+/* Modal */
+.modal-overlay { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,.45); z-index:1000; display:flex; align-items:center; justify-content:center; }
+.modal { background:var(--surface); border-radius:8px; padding:24px; width:520px; max-width:90vw; max-height:80vh; overflow-y:auto; box-shadow:0 8px 32px rgba(0,0,0,.18); }
+.modal h2 { font-size:16px; margin-bottom:16px; }
+.modal .close-btn { float:right; background:none; border:none; font-size:20px; cursor:pointer; color:var(--text2); }
+.modal .close-btn:hover { color:var(--text); }
+
+/* Upload area */
+.upload-area { border:2px dashed #d9d9d9; border-radius:8px; padding:32px; text-align:center; cursor:pointer; transition:border-color .2s; }
+.upload-area:hover { border-color:var(--primary); }
+.upload-area.dragover { border-color:var(--primary); background:#f0f7ff; }
+.upload-area p { color:var(--text2); font-size:13px; margin-top:8px; }
+.upload-area .icon { font-size:32px; color:var(--primary); }
+
+/* Subtitle badge */
+.badge-sub { background:#e6f7ff; color:#1890ff; }
+
+/* Subtitle table */
+.sub-table { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; }
+.sub-table th { text-align:left; padding:6px 8px; background:var(--card); color:var(--text2); font-weight:500; border-bottom:1px solid #e8e8e8; }
+.sub-table td { padding:5px 8px; border-bottom:1px solid #e8e8e8; }
+.sub-table tr:hover td { background:var(--card); }
+.sub-table .match-exact { color:var(--success); }
+.sub-table .match-fuzzy { color:var(--warning); }
+.sub-table .match-none { color:var(--text2); }
+
+/* Download progress */
+.dl-progress { margin-top:8px; }
+.dl-progress-bar { height:20px; background:var(--card); border-radius:4px; overflow:hidden; position:relative; }
+.dl-progress-fill { height:100%; background:var(--primary); transition:width .2s; }
+.dl-progress-text { position:absolute; top:0; left:0; right:0; line-height:20px; text-align:center; font-size:11px; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.3); }
+.dl-progress-detail { font-size:11px; color:var(--text2); margin-top:2px; }
+
+/* Responsive */
+@media (max-width:768px) {
+  header { padding:8px 12px; gap:4px; }
+  header h1 { font-size:15px; white-space:nowrap; }
+  .header-actions { gap:4px; flex-shrink:0; }
+  .btn-sm { padding:6px 8px; font-size:14px; }
+  .btn-sm .btn-text { display:none; }
+  main { flex-direction:column; }
+  .file-list { width:100%; max-height:40vh; border-right:none; border-bottom:1px solid var(--border); }
+  .detail-panel { padding:16px; }
+  .info-grid { grid-template-columns:70px 1fr; font-size:12px; }
+  .chapters-table { font-size:11px; }
+  .chapters-table th, .chapters-table td { padding:4px 6px; }
+}
+@media (min-width:769px) {
+  .btn-sm .btn-text { display:inline; }
+}
+
+/* Tooltip (Ant Design 风格，由 JS 定位) */
+.tooltip-popup {
+  position: fixed;
+  z-index: 9999;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(0,0,0,.75);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+.tooltip-popup.visible { opacity: 1; }
+.tooltip-popup::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+}
+.tooltip-popup.below::after {
+  top: -8px;
+  border-bottom-color: rgba(0,0,0,.75);
+}
+.tooltip-popup.above::after {
+  bottom: -8px;
+  border-top-color: rgba(0,0,0,.75);
+}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/streamsaver@2.0.6/streamsaver.min.js"></script>
+<script>
+// Configure streamsaver
+streamSaver.mitm = '/mitm.html';
+</script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🎵 <span>ASMR</span> Audio Splitter</h1>
+    <div class="header-actions">
+      <button class="btn btn-sm" onclick="showUrlDownload()" data-tooltip="输入URL下载音频并自动分割" data-tooltip-below>🔗<span class="btn-text"> URL下载</span></button>
+      <button class="btn btn-sm" onclick="showSubtitleUpload()" data-tooltip="上传字幕压缩包（.lrc/.ass/.srt/.vtt）" data-tooltip-below>📤<span class="btn-text"> 上传字幕</span></button>
+      <button class="btn btn-sm" onclick="batchDownload()" data-tooltip="批量下载所有已分割作品的音频+字幕" data-tooltip-below>📦<span class="btn-text"> 批量下载</span></button>
+      <button class="btn btn-sm" onclick="refreshFiles()" data-tooltip="刷新文件列表" data-tooltip-below>🔄<span class="btn-text"> 刷新</span></button>
+    </div>
+  </header>
+  <main>
+    <aside class="file-list" id="fileList">
+      <div class="list-header">
+        <span id="fileCount">加载中...</span>
+      </div>
+      <div id="fileItems"></div>
+    </aside>
+    <section class="detail-panel" id="detailPanel">
+      <div class="empty-state">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+        <p>选择左侧音频文件开始操作</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- URL Download Modal -->
+<div class="modal-overlay" id="urlModal" style="display:none" onclick="if(event.target===this)closeUrlModal()">
+  <div class="modal">
+    <button class="close-btn" onclick="closeUrlModal()">&times;</button>
+    <h2>🔗 从 URL 下载</h2>
+    <p style="color:var(--text2);font-size:12px;margin-bottom:12px">
+      输入 japaneseasmr.com 作品页面链接，自动通过 CF Workers 代理获取页面信息并下载音频。<br>
+      格式: <code>https://japaneseasmr.com/XXXXXX/</code>
+    </p>
+    <div class="api-row" style="margin-bottom:8px">
+      <input type="text" id="pageUrl" placeholder="https://japaneseasmr.com/145414/" style="flex:1" />
+      <button class="btn btn-primary btn-sm" onclick="fetchPageInfo()" id="fetchPageBtn">🔍 获取</button>
+    </div>
+    <div id="pageInfo" style="margin-top:8px"></div>
+    <div id="hlsDownloadProgress" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- Subtitle Upload Modal -->
+<div class="modal-overlay" id="subModal" style="display:none" onclick="if(event.target===this)closeSubModal()">
+  <div class="modal">
+    <button class="close-btn" onclick="closeSubModal()">&times;</button>
+    <h2>📤 上传字幕压缩包</h2>
+    <p style="color:var(--text2);font-size:12px;margin-bottom:12px">
+      上传包含字幕文件的 .zip 压缩包。支持 .lrc / .vtt / .srt / .ass 格式。<br>
+      压缩包内应按 RJ 号文件夹组织，如: <code>RJ01615886/00.プロローグ.lrc</code><br>
+      也支持嵌套文件夹、自动匹配 RJ 号。
+    </p>
+    <div class="upload-area" id="uploadArea" onclick="document.getElementById('zipInput').click()"
+         ondragover="event.preventDefault();this.classList.add('dragover')"
+         ondragleave="this.classList.remove('dragover')"
+         ondrop="event.preventDefault();this.classList.remove('dragover');handleZipDrop(event)">
+      <div class="icon">📁</div>
+      <p>点击选择或拖拽 .zip 文件到此处</p>
+    </div>
+    <input type="file" id="zipInput" accept=".zip" style="display:none" onchange="handleZipSelect(event)" />
+    <div id="uploadResult" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Tooltip 系统 (Ant Design 风格，JS 定位，不受 overflow 裁剪)
+// ---------------------------------------------------------------------------
+let _tooltipEl = null;
+let _tooltipTimer = null;
+
+function _showTooltip(el) {
+  const text = el.getAttribute('data-tooltip');
+  if (!text) return;
+  if (!_tooltipEl) {
+    _tooltipEl = document.createElement('div');
+    _tooltipEl.className = 'tooltip-popup';
+    document.body.appendChild(_tooltipEl);
+  }
+  _tooltipEl.textContent = text;
+  _tooltipEl.classList.remove('visible', 'above', 'below');
+
+  // 先渲染以获取尺寸
+  _tooltipEl.style.visibility = 'hidden';
+  _tooltipEl.style.display = 'block';
+  const ttRect = _tooltipEl.getBoundingClientRect();
+  const elRect = el.getBoundingClientRect();
+  const gap = 8;
+
+  // 判断上方空间是否足够
+  const spaceAbove = elRect.top;
+  const spaceBelow = window.innerHeight - elRect.bottom;
+  const preferBelow = el.hasAttribute('data-tooltip-below');
+  let showBelow;
+  if (preferBelow) {
+    showBelow = spaceBelow >= ttRect.height + gap || spaceBelow > spaceAbove;
+  } else {
+    showBelow = spaceAbove < ttRect.height + gap && spaceBelow >= ttRect.height + gap;
+  }
+
+  let top, left;
+  if (showBelow) {
+    top = elRect.bottom + gap;
+    left = elRect.left + elRect.width / 2 - ttRect.width / 2;
+    _tooltipEl.classList.add('below');
+  } else {
+    top = elRect.top - ttRect.height - gap;
+    left = elRect.left + elRect.width / 2 - ttRect.width / 2;
+    _tooltipEl.classList.add('above');
+  }
+
+  // 防止左右溢出
+  left = Math.max(4, Math.min(left, window.innerWidth - ttRect.width - 4));
+  // 上下边界兜底
+  top = Math.max(4, Math.min(top, window.innerHeight - ttRect.height - 4));
+
+  _tooltipEl.style.left = left + 'px';
+  _tooltipEl.style.top = top + 'px';
+  _tooltipEl.style.visibility = '';
+  requestAnimationFrame(() => _tooltipEl.classList.add('visible'));
+}
+
+function _hideTooltip() {
+  if (_tooltipEl) _tooltipEl.classList.remove('visible');
+}
+
+// 事件委托：对 data-tooltip 元素绑定 mouseenter/mouseleave
+document.addEventListener('mouseenter', (e) => {
+  const el = e.target.closest('[data-tooltip]');
+  if (el) {
+    clearTimeout(_tooltipTimer);
+    _tooltipTimer = setTimeout(() => _showTooltip(el), 300);
+  }
+}, true);
+
+document.addEventListener('mouseleave', (e) => {
+  const el = e.target.closest('[data-tooltip]');
+  if (el) {
+    clearTimeout(_tooltipTimer);
+    _hideTooltip();
+  }
+}, true);
+
+document.addEventListener('focus', (e) => {
+  const el = e.target.closest('[data-tooltip]');
+  if (el) { clearTimeout(_tooltipTimer); _showTooltip(el); }
+}, true);
+
+document.addEventListener('blur', (e) => {
+  const el = e.target.closest('[data-tooltip]');
+  if (el) _hideTooltip();
+}, true);
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let files = [];
+let selectedFile = null;
+let extractedChapters = null;
+let currentMethod = 'regex';
+let splitTaskId = null;
+let pollTimer = null;
+
+// ---------------------------------------------------------------------------
+// API
+// ---------------------------------------------------------------------------
+const API = {
+  async getFiles() { const r = await fetch('/api/files'); return r.json(); },
+  async extract(data) { const r = await fetch('/api/extract', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)}); return r.json(); },
+  async split(data) { const r = await fetch('/api/split', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)}); return r.json(); },
+  async taskStatus(id) { const r = await fetch(`/api/task/${id}`); return r.json(); },
+  async deleteSplit(data) { const r = await fetch('/api/delete-split', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)}); return r.json(); },
+  async audioInfo(data) { const r = await fetch('/api/audio-info', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)}); return r.json(); },
+  async uploadSubtitles(formData) { const r = await fetch('/api/upload-subtitles', {method:'POST', body:formData}); return r.json(); },
+  async getSubtitles(rj) { const r = await fetch(`/api/subtitles/${rj}`); return r.json(); },
+  async translateSubtitles(data) { const r = await fetch('/api/translate-subtitles', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)}); return r.json(); },
+  async renameSubtitles(data) { const r = await fetch('/api/rename-subtitles', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)}); return r.json(); },
+  async deleteSubtitles(data) { const r = await fetch('/api/delete-subtitles', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)}); return r.json(); },
+  async translateWhisper(data) { const r = await fetch('/api/translate-whisper', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)}); return r.json(); },
+};
+
+// ---------------------------------------------------------------------------
+// File list
+// ---------------------------------------------------------------------------
+async function refreshFiles() {
+  files = await API.getFiles();
+  renderFileList();
+  if (selectedFile) {
+    // Re-find the selected file in the updated list
+    const updated = files.find(f => f.path === selectedFile.path);
+    if (updated) {
+      selectedFile = updated;
+      renderDetail();
+    } else {
+      selectedFile = null;
+      renderDetail();
+    }
+  }
+}
+
+function renderFileList() {
+  const container = document.getElementById('fileItems');
+  const countEl = document.getElementById('fileCount');
+  countEl.textContent = `共 ${files.length} 个文件`;
+
+  if (files.length === 0) {
+    container.innerHTML = '<div class="empty-list">暂无音频文件<br>请先使用 CLI 下载音频到 downloads/ 目录</div>';
+    return;
+  }
+
+  container.innerHTML = files.map(f => `
+    <div class="file-item ${selectedFile && selectedFile.path === f.path ? 'active' : ''}"
+         onclick="selectFile('${f.path}')">
+      <div class="file-icon">${f.is_split ? '✅' : '💿'}</div>
+      <div class="file-info">
+        <div class="file-name" title="${f.filename}">${f.title || f.filename}</div>
+        <div class="file-meta">
+          ${f.rj_number ? `<span class="badge badge-rj">${f.rj_number}</span>` : ''}
+          ${f.is_split ? `<span class="badge badge-split">已分割(${f.split_count})</span>` : '<span class="badge badge-pending">待处理</span>'}
+          ${f.has_subtitles ? `<span class="badge badge-sub">字幕(${f.subtitle_count})</span>` : ''}
+          <span>${f.size_mb} MB</span>
+        </div>
+      </div>
+      ${f.rj_number && (f.is_split || f.has_subtitles) ? `<button class="file-dl-btn" onclick="event.stopPropagation();downloadZip('${f.rj_number}',this)" data-tooltip="下载 ${f.rj_number} 音频+字幕压缩包" data-tooltip-below>⬇</button>` : ''}
+    </div>
+  `).join('');
+}
+
+function selectFile(path) {
+  if (selectedFile && selectedFile.path === path) {
+    // Click again → deselect (collapse)
+    selectedFile = null;
+    extractedChapters = null;
+    subtitleData = null;
+    renderFileList();
+    renderDetail();
+    return;
+  }
+  selectedFile = files.find(f => f.path === path);
+  extractedChapters = null;
+  subtitleData = null;
+  renderFileList();
+  renderDetail();
+  // Load subtitles if RJ number exists
+  if (selectedFile && selectedFile.rj_number) {
+    loadSubtitles(selectedFile.rj_number);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Detail panel
+// ---------------------------------------------------------------------------
+function renderDetail() {
+  const panel = document.getElementById('detailPanel');
+
+  if (!selectedFile) {
+    panel.innerHTML = `<div class="empty-state">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+      <p>选择左侧音频文件开始操作</p>
+    </div>`;
+    return;
+  }
+
+  const f = selectedFile;
+  let html = '';
+
+  // File info card
+  html += `<div class="detail-card">
+    <h2>📁 ${f.title || f.filename}</h2>
+    <div class="info-grid">
+      <span class="info-label">文件名</span><span class="info-value">${f.filename}</span>
+      <span class="info-label">RJ 号</span><span class="info-value">${f.rj_number || '未知'}</span>
+      <span class="info-label">大小</span><span class="info-value">${f.size_mb} MB</span>
+      <span class="info-label">修改时间</span><span class="info-value">${f.modified}</span>
+      <span class="info-label">状态</span><span class="info-value">${f.is_split ? `<span class="badge badge-split">已分割 (${f.split_count} 个文件)</span>` : '<span class="badge badge-pending">待处理</span>'}</span>
+      ${f.has_meta ? `<span class="info-label">元数据</span><span class="info-value">✅ 已保存</span>` : ''}
+    </div>`;
+
+  // Meta info (CV, URL, chapters from .meta.json)
+  if (f.meta) {
+    const m = f.meta;
+    html += `<h3 style="margin-top:14px">📋 作品信息</h3>`;
+    html += `<div class="info-grid">`;
+    if (m.cv) html += `<span class="info-label">CV</span><span class="info-value">${m.cv}</span>`;
+    if (m.url) html += `<span class="info-label">原链接</span><span class="info-value"><a href="${m.url}" target="_blank" style="color:var(--primary)">${m.url}</a></span>`;
+    if (m.rj_number) html += `<span class="info-label">RJ 号</span><span class="info-value">${m.rj_number}</span>`;
+    html += `</div>`;
+
+    // Single RJ download button
+    const rj = f.rj_number || (m.rj_number);
+    if (rj && (f.is_split || f.has_subtitles)) {
+      html += `<div class="action-row" style="margin-top:10px">
+        <button class="btn btn-primary btn-sm" onclick="downloadZip('${rj}',this,document.getElementById('detailDlProgress'))" data-tooltip="下载此作品的分割音频+字幕为zip压缩包" id="detailDlBtn">📦 下载此作品 (音频+字幕)</button>
+      </div>
+      <div id="detailDlProgress"></div>`;
+    }
+
+    // Chapter list from meta
+    if (m.chapters && m.chapters.length > 0) {
+      html += `<h3 style="margin-top:12px">🎵 章节列表 (${m.chapters.length})</h3>`;
+      html += `<table class="chapters-table" style="font-size:12px">`;
+      html += `<tr><th>#</th><th>标题</th><th>起始</th></tr>`;
+      m.chapters.forEach((ch, i) => {
+        html += `<tr><td>${i+1}</td><td>${ch.title}</td><td>${ch.start_time || ''}</td></tr>`;
+      });
+      html += `</table>`;
+    }
+  }
+
+  // Split files list
+  if (f.is_split && f.split_files.length > 0) {
+    html += `<h3>已分割文件</h3><div class="split-files">`;
+    f.split_files.forEach(sf => { html += `<div class="split-file">${sf}</div>`; });
+    html += `</div>`;
+    html += `<div class="action-row" style="margin-top:12px">
+      <button class="btn btn-danger btn-sm" onclick="deleteSplit()" data-tooltip="删除分割输出目录及文件，不可恢复">🗑 删除分割输出</button>
+    </div>`;
+  }
+
+  // Subtitles section
+  if (f.rj_number) {
+    html += `<h3 style="margin-top:16px">📝 字幕文件</h3>`;
+    html += `<div class="action-row" style="margin-bottom:8px">
+      <button class="btn btn-sm btn-primary" onclick="whisperTranslate('${f.path}','${f.rj_number}')" data-tooltip="使用 Faster-Whisper 将日语音频翻译为中文字幕">🎙 Whisper翻译</button>
+    </div>`;
+    html += `<div id="whisperProgress" style="margin-bottom:8px"></div>`;
+    html += `<div id="subtitleSection"><p style="color:var(--text2);font-size:12px">加载中...</p></div>`;
+    html += `<div id="lyricsPanel" style="margin-top:12px"></div>`;
+  }
+
+  html += `</div>`;
+
+  // Extract + Split card (only if not already split)
+  if (!f.is_split) {
+    html += `<div class="detail-card">
+      <h2>✂️ 提取章节 & 分割</h2>
+
+      <div class="method-tabs">
+        <div class="method-tab ${currentMethod==='regex'?'active':''}" onclick="setMethod('regex')">正则提取</div>
+        <div class="method-tab ${currentMethod==='ai'?'active':''}" onclick="setMethod('ai')">AI 提取</div>
+        <div class="method-tab ${currentMethod==='manual'?'active':''}" onclick="setMethod('manual')">手动输入</div>
+      </div>
+
+      <textarea id="extractText" placeholder="${getPlaceholder()}" rows="8"></textarea>
+
+      ${currentMethod === 'ai' ? `
+      <div class="api-row">
+        <select id="apiType" onchange="onApiTypeChange()" style="padding:6px 10px;background:var(--card);border:1px solid #d9d9d9;border-radius:var(--radius);color:var(--text);font-size:12px;">
+          <option value="cnb.cool" selected>CNB AI (环境变量)</option>
+          <option value="openrouter">OpenRouter</option>
+        </select>
+        <input type="text" id="apiKey" placeholder="API Key (CNB 自动读取 CNB_TOKEN 环境变量)" style="flex:1" />
+        <input type="text" id="modelName" placeholder="模型 (默认 glm-5.1)" style="width:180px" />
+      </div>
+      <p style="color:var(--text2);font-size:11px;margin-top:4px">⚠️ CNB AI (glm-5.1) 对敏感内容有过滤，如遇 content_filter 错误请用正则提取或切换 OpenRouter</p>` : ''}
+
+      <div class="action-row">
+        <button class="btn btn-primary" onclick="doExtract()" data-tooltip="从文本中提取章节时间戳信息" id="extractBtn">🔍 提取章节</button>
+        ${extractedChapters ? `<button class="btn btn-success" onclick="doSplit()" data-tooltip="按提取的章节分割音频文件">✂️ 确认分割</button>` : ''}
+      </div>
+
+      ${extractedChapters ? renderChaptersPreview() : ''}
+    </div>`;
+  }
+
+  // Task progress
+  if (splitTaskId) {
+    html += `<div class="detail-card" id="taskCard">
+      <h2>⏳ 分割进度</h2>
+      <p id="taskProgress">处理中...</p>
+      <div class="progress-bar"><div class="progress-fill" id="taskProgressFill" style="width:0%"></div></div>
+    </div>`;
+  }
+
+  panel.innerHTML = html;
+}
+
+function getPlaceholder() {
+  if (currentMethod === 'regex') return '粘贴 Track 列表，如:\nTrack00_标题朗读 (02:51)\nTrack01_已隐藏 (23:09)';
+  if (currentMethod === 'ai') return '粘贴 DLSite 作品简介，AI 将自动提取章节信息和翻译';
+  return '手动输入时长，每行一个，如:\n3:01\n6:09 标题2\n22:20 标题3';
+}
+
+function setMethod(m) {
+  currentMethod = m;
+  extractedChapters = null;
+  renderDetail();
+}
+
+function onApiTypeChange() {
+  const sel = document.getElementById('apiType');
+  const keyEl = document.getElementById('apiKey');
+  const modelEl = document.getElementById('modelName');
+  if (!sel) return;
+  if (sel.value === 'cnb.cool') {
+    if (keyEl) keyEl.placeholder = 'API Key (CNB 自动读取 CNB_TOKEN 环境变量)';
+    if (modelEl) modelEl.placeholder = '模型 (默认 glm-5.1)';
+  } else {
+    if (keyEl) keyEl.placeholder = 'OpenRouter API Key (或设置 OPENROUTER_API_KEY 环境变量)';
+    if (modelEl) modelEl.placeholder = '模型: xiaomi/mimo-v2-pro';
+  }
+}
+
+function renderChaptersPreview() {
+  if (!extractedChapters || !extractedChapters.chapters || extractedChapters.chapters.length === 0) {
+    return '<p style="color:var(--warning);margin-top:8px;font-size:13px">未提取到章节信息</p>';
+  }
+
+  const chs = extractedChapters.chapters;
+  let note = '';
+  if (extractedChapters.translation_note) note = `<p style="color:var(--text2);font-size:12px;margin-bottom:8px">${extractedChapters.translation_note}</p>`;
+
+  let table = `<table class="chapters-table">
+    <tr><th>#</th><th>Track</th><th>标题</th><th>时长</th></tr>`;
+  chs.forEach(ch => {
+    table += `<tr>
+      <td>${ch.index}</td>
+      <td>${ch.original_id || '-'}</td>
+      <td>${ch.title}</td>
+      <td>${ch.duration}</td>
+    </tr>`;
+  });
+  table += '</table>';
+
+  return `<div class="chapters-preview">${note}${table}
+    <p style="color:var(--text2);font-size:12px;margin-top:8px">共 ${chs.length} 个章节</p>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Actions
+// ---------------------------------------------------------------------------
+async function doExtract() {
+  const text = document.getElementById('extractText').value;
+  if (!text.trim()) { alert('请输入文本'); return; }
+
+  const btn = document.getElementById('extractBtn');
+  btn.disabled = true;
+  btn.textContent = '提取中...';
+
+  const data = { text, method: currentMethod };
+  if (currentMethod === 'ai') {
+    const apiTypeEl = document.getElementById('apiType');
+    const apiKeyEl = document.getElementById('apiKey');
+    const modelEl = document.getElementById('modelName');
+    if (apiTypeEl) data.api_type = apiTypeEl.value;
+    if (apiKeyEl && apiKeyEl.value) data.api_key = apiKeyEl.value;
+    if (modelEl && modelEl.value) data.model = modelEl.value;
+  }
+
+  const result = await API.extract(data);
+
+  if (result.error) {
+    const errMsg = result.error;
+    let html = `<div style="background:#fff2f0;border:1px solid #ffccc7;border-radius:8px;padding:12px 16px;margin-top:8px">`;
+    html += `<p style="color:#cf1322;font-weight:600;margin:0 0 8px 0">❌ 提取失败</p>`;
+    html += `<p style="color:#595959;margin:0 0 8px 0;font-size:13px">${errMsg}</p>`;
+    if (errMsg.includes('content_filter') || errMsg.includes('敏感') || errMsg.includes('违规')) {
+      html += `<p style="color:#8c8c8c;margin:0 0 8px 0;font-size:12px">💡 建议：文本已自动脱敏但仍被过滤，请尝试：</p>`;
+      html += `<ul style="color:#8c8c8c;font-size:12px;margin:0 0 4px 0;padding-left:20px">`;
+      html += `<li>点击「正则提取」Tab 用正则方式提取（无需 AI）</li>`;
+      html += `<li>切换到 OpenRouter 并填入 API Key，使用 mimo 等模型</li>`;
+      html += `<li>精简文本中的敏感内容后重试</li>`;
+      html += `</ul>`;
+    }
+    html += `</div>`;
+    // 替换掉章节预览区
+    const existingPreview = document.querySelector('.chapters-preview');
+    if (existingPreview) existingPreview.remove();
+    const actionRow = btn.closest('.detail-card').querySelector('.action-row');
+    if (actionRow) actionRow.insertAdjacentHTML('afterend', html);
+    else btn.closest('.detail-card').insertAdjacentHTML('beforeend', html);
+    btn.disabled = false;
+    btn.textContent = '🔍 提取章节';
+    return;
+  }
+
+  extractedChapters = result;
+  btn.disabled = false;
+  btn.textContent = '🔍 提取章节';
+  renderDetail();
+}
+
+async function doSplit() {
+  if (!extractedChapters || !extractedChapters.chapters || extractedChapters.chapters.length === 0) {
+    alert('请先提取章节'); return;
+  }
+  if (!selectedFile) { alert('请选择文件'); return; }
+
+  const durations = extractedChapters.chapters.map(ch => ch.duration);
+  const chapterTitles = extractedChapters.chapters.map(ch => ch.title);
+
+  const result = await API.split({
+    audio_path: selectedFile.path,
+    durations,
+    chapter_titles: chapterTitles,
+    rj_number: selectedFile.rj_number || '',
+    title: selectedFile.title || '',
+  });
+
+  if (result.error) {
+    alert('分割失败: ' + result.error);
+    return;
+  }
+
+  splitTaskId = result.task_id;
+  extractedChapters = null;
+  renderDetail();
+  startPolling();
+}
+
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    if (!splitTaskId) { clearInterval(pollTimer); return; }
+    const task = await API.taskStatus(splitTaskId);
+    const progressEl = document.getElementById('taskProgress');
+    const fillEl = document.getElementById('taskProgressFill');
+    if (progressEl) progressEl.textContent = task.progress || task.status;
+    if (fillEl) {
+      if (task.status === 'completed') fillEl.style.width = '100%';
+      else if (task.status === 'running') fillEl.style.width = '50%';
+      else if (task.status === 'failed') fillEl.style.width = '100%';
+    }
+
+    if (task.status === 'completed' || task.status === 'failed') {
+      clearInterval(pollTimer);
+      pollTimer = null;
+      splitTaskId = null;
+      // Refresh file list after a short delay
+      setTimeout(() => refreshFiles(), 1000);
+    }
+  }, 1000);
+}
+
+async function deleteSplit() {
+  if (!selectedFile || !selectedFile.split_dir) return;
+  if (!confirm('确定要删除分割输出吗？此操作不可恢复。')) return;
+
+  const result = await API.deleteSplit({
+    split_dir: selectedFile.split_dir,
+    audio_path: selectedFile.path,
+  });
+
+  if (result.error) {
+    alert('删除失败: ' + result.error);
+    return;
+  }
+
+  await refreshFiles();
+}
+
+// ---------------------------------------------------------------------------
+// URL Download features
+// ---------------------------------------------------------------------------
+let hlsTaskId = null;
+let hlsPollTimer = null;
+
+function showUrlDownload() {
+  document.getElementById('urlModal').style.display = 'flex';
+}
+
+function closeUrlModal() {
+  document.getElementById('urlModal').style.display = 'none';
+}
+
+async function fetchPageInfo() {
+  const url = document.getElementById('pageUrl').value.trim();
+  if (!url) { alert('请输入 URL'); return; }
+  
+  const btn = document.getElementById('fetchPageBtn');
+  const infoEl = document.getElementById('pageInfo');
+  btn.disabled = true;
+  btn.textContent = '获取中...';
+  infoEl.innerHTML = '<p style="color:var(--primary)">正在通过 CF Workers 代理获取页面...</p>';
+  
+  try {
+    const resp = await fetch('/api/fetch-page', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url}),
+    });
+    const result = await resp.json();
+    
+    if (result.error) {
+      infoEl.innerHTML = `<p style="color:var(--danger)">❌ ${result.error}</p>`;
+      btn.disabled = false;
+      btn.textContent = '🔍 获取';
+      return;
+    }
+    
+    // Show page info
+    let html = `<div class="detail-card" style="margin-top:8px">`;
+    html += `<h3>${result.title || '未知标题'}</h3>`;
+    html += `<div class="info-grid" style="font-size:12px">`;
+    html += `<span class="info-label">RJ号</span><span class="info-value">${result.rj_number || '未知'}</span>`;
+    html += `<span class="info-label">CV</span><span class="info-value">${result.cv || '未知'}</span>`;
+    html += `<span class="info-label">章节数</span><span class="info-value">${result.total_chapters}</span>`;
+    html += `<span class="info-label">m3u8</span><span class="info-value" style="word-break:break-all">${result.m3u8_url || '未找到'}</span>`;
+    html += `</div>`;
+    
+    // Chapter list
+    if (result.chapters && result.chapters.length > 0) {
+      html += `<h4 style="margin-top:12px;font-size:13px">章节列表</h4>`;
+      html += `<table class="chapters-table" style="font-size:12px">`;
+      html += `<tr><th>#</th><th>Track</th><th>标题</th><th>时长</th></tr>`;
+      result.chapters.forEach(ch => {
+        html += `<tr><td>${ch.index}</td><td>${ch.original_id}</td><td>${ch.title}</td><td>${ch.duration}</td></tr>`;
+      });
+      html += `</table>`;
+    }
+    
+    // Download buttons
+    if (result.m3u8_url) {
+      html += `<div class="action-row" style="margin-top:12px;flex-wrap:wrap">`;
+      html += `<button class="btn btn-primary" onclick="startFullDownload('${url.replace(/'/g,"\\'")}')" id="dlFullBtn">⬇️ 一键下载+分割</button>`;
+      html += `<button class="btn btn-sm" onclick="startHlsDownload('${result.m3u8_url}','${result.rj_number}',\`${(result.title||'').replace(/`/g,"'")}\`)" id="dlHlsBtn">仅下载音频</button>`;
+      html += `</div>`;
+      html += `<div id="fullDownloadProgress"></div>`;
+    } else {
+      html += `<p style="color:var(--warning);margin-top:8px;font-size:12px">⚠️ 未找到 m3u8 音频源</p>`;
+    }
+    
+    // Copy description button (for AI extraction)
+    if (result.description) {
+      html += `<div class="action-row" style="margin-top:8px">`;
+      html += `<button class="btn btn-sm" onclick="copyDescToExtract()">📋 复制简介到提取区</button>`;
+      html += `</div>`;
+    }
+    
+    html += `</div>`;
+    infoEl.innerHTML = html;
+    
+    // Store for later use
+    window._pageInfo = result;
+    
+  } catch (e) {
+    infoEl.innerHTML = `<p style="color:var(--danger)">❌ 请求失败: ${e.message}</p>`;
+  }
+  
+  btn.disabled = false;
+  btn.textContent = '🔍 获取';
+}
+
+function copyDescToExtract() {
+  if (!window._pageInfo || !window._pageInfo.description) return;
+  closeUrlModal();
+  // If a file is selected and not split, paste into the extract textarea
+  const ta = document.getElementById('extractText');
+  if (ta) {
+    ta.value = window._pageInfo.description;
+  }
+}
+
+async function startFullDownload(url) {
+  const btn = document.getElementById('dlFullBtn');
+  const progEl = document.getElementById('fullDownloadProgress');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ 下载中...'; }
+
+  try {
+    const resp = await fetch('/api/download-full', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url, split: true}),
+    });
+    const result = await resp.json();
+
+    if (result.error) {
+      if (progEl) progEl.innerHTML = `<p style="color:var(--danger)">❌ ${result.error}</p>`;
+      if (btn) { btn.disabled = false; btn.textContent = '⬇️ 一键下载+分割'; }
+      return;
+    }
+
+    const taskId = result.task_id;
+    if (progEl) {
+      progEl.innerHTML = `<p style="color:var(--primary)">⬇️ 任务已启动 (task: ${taskId})</p>
+        <div class="progress-bar" style="margin-top:4px"><div class="progress-fill" id="fullProgressFill" style="width:0%"></div></div>
+        <p style="font-size:12px;color:var(--text2);margin-top:4px" id="fullProgressText">排队中...</p>`;
+    }
+
+    // Poll for status
+    const pollTimer = setInterval(async () => {
+      const task = await (await fetch(`/api/task/${taskId}`)).json();
+      const fillEl = document.getElementById('fullProgressFill');
+      const textEl = document.getElementById('fullProgressText');
+      if (textEl) textEl.textContent = task.progress || task.status;
+      if (fillEl) {
+        if (task.status === 'completed') { fillEl.style.width = '100%'; clearInterval(pollTimer); await refreshFiles(); }
+        else if (task.status === 'running') fillEl.style.width = '50%';
+        else if (task.status === 'failed') { fillEl.style.width = '100%'; fillEl.style.background = 'var(--danger)'; clearInterval(pollTimer); }
+      }
+      if (btn && (task.status === 'completed' || task.status === 'failed')) {
+        btn.disabled = false;
+        btn.textContent = '⬇️ 一键下载+分割';
+      }
+    }, 3000);
+
+  } catch (e) {
+    if (progEl) progEl.innerHTML = `<p style="color:var(--danger)">❌ ${e.message}</p>`;
+    if (btn) { btn.disabled = false; btn.textContent = '⬇️ 一键下载+分割'; }
+  }
+}
+
+async function startHlsDownload(m3u8Url, rjNumber, title) {
+  const btn = document.getElementById('dlHlsBtn');
+  const progEl = document.getElementById('hlsDownloadProgress');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ 启动下载...'; }
+  
+  try {
+    const resp = await fetch('/api/download-hls', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        m3u8_url: m3u8Url,
+        rj_number: rjNumber,
+        title: title,
+      }),
+    });
+    const result = await resp.json();
+    
+    if (result.error) {
+      if (progEl) progEl.innerHTML = `<p style="color:var(--danger)">❌ ${result.error}</p>`;
+      if (btn) { btn.disabled = false; btn.textContent = '⬇️ 下载音频 (HLS→m4a)'; }
+      return;
+    }
+    
+    hlsTaskId = result.task_id;
+    if (progEl) {
+      progEl.innerHTML = `<p style="color:var(--primary)">⬇️ 下载任务已启动 (task: ${hlsTaskId})</p>
+        <div class="progress-bar" style="margin-top:4px"><div class="progress-fill" id="hlsProgressFill" style="width:0%"></div></div>
+        <p style="font-size:12px;color:var(--text2);margin-top:4px" id="hlsProgressText">下载中...</p>`;
+    }
+    
+    // Start polling
+    if (hlsPollTimer) clearInterval(hlsPollTimer);
+    hlsPollTimer = setInterval(async () => {
+      if (!hlsTaskId) { clearInterval(hlsPollTimer); return; }
+      const task = await API.taskStatus(hlsTaskId);
+      const fillEl = document.getElementById('hlsProgressFill');
+      const textEl = document.getElementById('hlsProgressText');
+      if (textEl) textEl.textContent = task.progress || task.status;
+      if (fillEl) {
+        if (task.status === 'completed') fillEl.style.width = '100%';
+        else if (task.status === 'running') fillEl.style.width = '50%';
+        else if (task.status === 'failed') fillEl.style.width = '100%';
+      }
+      if (task.status === 'completed' || task.status === 'failed') {
+        clearInterval(hlsPollTimer);
+        hlsPollTimer = null;
+        hlsTaskId = null;
+        if (btn) { btn.disabled = false; btn.textContent = '⬇️ 下载音频 (HLS→m4a)'; }
+        setTimeout(() => refreshFiles(), 1000);
+      }
+    }, 2000);
+    
+  } catch (e) {
+    if (progEl) progEl.innerHTML = `<p style="color:var(--danger)">❌ ${e.message}</p>`;
+    if (btn) { btn.disabled = false; btn.textContent = '⬇️ 下载音频 (HLS→m4a)'; }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Subtitle features
+// ---------------------------------------------------------------------------
+let subtitleData = null;
+
+function showSubtitleUpload() {
+  document.getElementById('subModal').style.display = 'flex';
+}
+
+function closeSubModal() {
+  document.getElementById('subModal').style.display = 'none';
+}
+
+async function handleZipSelect(event) {
+  const file = event.target.files[0];
+  if (file) await uploadZip(file);
+}
+
+async function handleZipDrop(event) {
+  const file = event.dataTransfer.files[0];
+  if (file && file.name.toLowerCase().endsWith('.zip')) {
+    await uploadZip(file);
+  } else {
+    alert('请上传 .zip 文件');
+  }
+}
+
+async function uploadZip(file) {
+  const resultEl = document.getElementById('uploadResult');
+  resultEl.innerHTML = '<p style="color:var(--primary)">上传处理中...</p>';
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const result = await API.uploadSubtitles(formData);
+
+  if (result.error) {
+    resultEl.innerHTML = `<p style="color:var(--danger)">❌ ${result.error}</p>`;
+    return;
+  }
+
+  resultEl.innerHTML = `<p style="color:var(--success)">✅ ${result.message}</p>`;
+
+  if (result.saved_rjs && result.saved_rjs.length > 0) {
+    resultEl.innerHTML += `<p style="font-size:12px;color:var(--text2);margin-top:4px">RJ: ${result.saved_rjs.join(', ')}</p>`;
+  }
+
+  // Refresh file list
+  await refreshFiles();
+
+  // If current file has an RJ that was just uploaded, reload subtitle section
+  if (selectedFile && selectedFile.rj_number && result.saved_rjs.includes(selectedFile.rj_number)) {
+    loadSubtitles(selectedFile.rj_number);
+  }
+}
+
+async function loadSubtitles(rjNumber) {
+  const section = document.getElementById('subtitleSection');
+  if (!section) return;
+
+  const result = await API.getSubtitles(rjNumber);
+
+  if (result.error) {
+    section.innerHTML = `<p style="color:var(--text2);font-size:12px">${result.error}</p>`;
+    return;
+  }
+
+  subtitleData = result;
+
+  if (!result.subtitles || result.subtitles.length === 0) {
+    section.innerHTML = `<p style="color:var(--text2);font-size:12px">暂无字幕文件</p>
+      <button class="btn btn-sm" onclick="showSubtitleUpload()" style="margin-top:4px">📤 上传字幕</button>`;
+    return;
+  }
+
+  let html = `<table class="sub-table">
+    <tr><th>字幕文件</th><th>大小</th><th>匹配</th></tr>`;
+
+  if (result.matches && result.matches.length > 0) {
+    result.matches.forEach(m => {
+      const matchClass = m.match === 'exact' ? 'match-exact' : m.match.startsWith('fuzzy') ? 'match-fuzzy' : 'match-none';
+      const matchText = m.match === 'exact' ? '✅ 精确' : m.match.startsWith('fuzzy') ? '⚠️ 模糊' : m.match === 'unmatched' ? '❌ 无音频' : '—';
+      html += `<tr>
+        <td>${m.subtitle ? m.subtitle.name : '—'}</td>
+        <td>${m.subtitle ? (m.subtitle.size < 1024 ? m.subtitle.size + 'B' : (m.subtitle.size/1024).toFixed(1) + 'KB') : '—'}</td>
+        <td class="${matchClass}">${m.audio ? m.audio + ' ' : ''}${matchText}</td>
+      </tr>`;
+    });
+  } else {
+    result.subtitles.forEach(s => {
+      html += `<tr>
+        <td>${s.name}</td>
+        <td>${s.size < 1024 ? s.size + 'B' : (s.size/1024).toFixed(1) + 'KB'}</td>
+        <td>—</td>
+      </tr>`;
+    });
+  }
+
+  html += '</table>';
+
+  // Action buttons
+  html += `<div class="action-row" style="margin-top:10px;flex-wrap:wrap">
+    <button class="btn btn-primary btn-sm" onclick="translateSubs()" data-tooltip="使用AI翻译字幕文件名为中文标题">🌐 AI翻译标题</button>
+    <button class="btn btn-sm" onclick="downloadZip('${rjNumber}')" data-tooltip="下载音频+字幕为zip压缩包" id="dlBtn">📦 下载音频+字幕</button>
+    <button class="btn btn-danger btn-sm" onclick="deleteSubs()" data-tooltip="删除该RJ号下的所有字幕文件">🗑 删除字幕</button>
+  </div>
+  <div id="dlProgress"></div>`;
+
+  // AI translation options
+  html += `<div class="api-row" style="margin-top:6px">
+    <select id="subApiType" style="padding:4px 8px;background:var(--card);border:1px solid #d9d9d9;border-radius:var(--radius);font-size:11px">
+      <option value="cnb.cool" selected>CNB AI</option>
+      <option value="openrouter">OpenRouter</option>
+    </select>
+    <input type="text" id="subApiKey" placeholder="API Key (留空使用环境变量)" style="flex:1;padding:4px 8px;font-size:11px" />
+    <input type="text" id="subModel" placeholder="模型 (默认 glm-5.1)" style="width:140px;padding:4px 8px;font-size:11px" />
+  </div>`;
+
+  section.innerHTML = html;
+
+  // 加载 VTT 歌词内容
+  loadLyrics(rjNumber);
+}
+
+async function loadLyrics(rjNumber) {
+  const panel = document.getElementById('lyricsPanel');
+  if (!panel) return;
+
+  const result = await API.getSubtitles(rjNumber);
+  if (!result.subtitles || result.subtitles.length === 0) {
+    panel.innerHTML = '';
+    return;
+  }
+
+  // 找到 VTT 文件
+  const vttSub = result.subtitles.find(s => s.name.endsWith('.vtt'));
+  if (!vttSub) {
+    panel.innerHTML = '';
+    return;
+  }
+
+  try {
+    const resp = await fetch(`/subtitles/${rjNumber}/${vttSub.name}`);
+    const vttText = await resp.text();
+    const cues = parseVTT(vttText);
+
+    if (cues.length === 0) {
+      panel.innerHTML = `<p style="color:var(--text2);font-size:12px">VTT 文件为空</p>`;
+      return;
+    }
+
+    let html = `<div style="background:var(--card);border-radius:var(--radius);padding:12px;max-height:400px;overflow-y:auto">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <b>🎤 中文歌词 (${cues.length} 行)</b>
+        <span style="color:var(--text2);font-size:11px">${vttSub.name}</span>
+      </div>`;
+
+    cues.forEach(cue => {
+      html += `<div style="margin-bottom:6px;font-size:13px">
+        <span style="color:var(--primary);font-family:monospace;font-size:11px;margin-right:8px">${cue.start}</span>
+        <span>${cue.text}</span>
+      </div>`;
+    });
+
+    html += '</div>';
+    panel.innerHTML = html;
+  } catch (e) {
+    panel.innerHTML = `<p style="color:var(--text2);font-size:12px">加载歌词失败: ${e}</p>`;
+  }
+}
+
+function parseVTT(text) {
+  const cues = [];
+  const lines = text.split('\n');
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    // 匹配时间戳行: 00:00:02.020 --> 00:00:08.740
+    if (line.includes('-->')) {
+      const parts = line.split('-->');
+      const start = parts[0].trim().split('.')[0]; // 取 HH:MM:SS
+      // 收集文本行
+      const textLines = [];
+      i++;
+      while (i < lines.length && lines[i].trim() !== '' && !lines[i].includes('-->')) {
+        textLines.push(lines[i].trim());
+        i++;
+      }
+      if (textLines.length > 0) {
+        cues.push({ start, text: textLines.join(' ') });
+      }
+    } else {
+      i++;
+    }
+  }
+  return cues;
+}
+
+async function whisperTranslate(filePath, rjNumber) {
+  const prog = document.getElementById('whisperProgress');
+  if (prog) prog.innerHTML = '<span style="color:var(--primary)">🎙 正在启动 Whisper 翻译...</span>';
+
+  try {
+    const result = await API.translateWhisper({ file_path: filePath, rj_number: rjNumber });
+    if (result.error) {
+      if (prog) prog.innerHTML = `<span style="color:var(--danger)">❌ ${result.error}</span>`;
+      return;
+    }
+
+    // 轮询任务状态
+    pollWhisperTask(result.task_id, rjNumber);
+  } catch (e) {
+    if (prog) prog.innerHTML = `<span style="color:var(--danger)">❌ 请求失败: ${e}</span>`;
+  }
+}
+
+async function pollWhisperTask(taskId, rjNumber) {
+  const prog = document.getElementById('whisperProgress');
+  const poll = async () => {
+    try {
+      const t = await API.taskStatus(taskId);
+      if (prog) prog.innerHTML = `<span style="color:var(--primary)">🎙 ${t.progress || '翻译中...'}</span>`;
+
+      if (t.status === 'completed') {
+        if (prog) prog.innerHTML = `<span style="color:var(--success)">✅ ${t.progress}</span>`;
+        loadSubtitles(rjNumber);
+        loadLyrics(rjNumber);
+        return;
+      }
+      if (t.status === 'failed') {
+        if (prog) prog.innerHTML = `<span style="color:var(--danger)">❌ ${t.progress}</span>`;
+        return;
+      }
+      setTimeout(poll, 3000);
+    } catch (e) {
+      if (prog) prog.innerHTML = `<span style="color:var(--danger)">轮询失败: ${e}</span>`;
+    }
+  };
+  poll();
+}
+
+async function translateSubs() {
+  if (!selectedFile || !selectedFile.rj_number) { alert('请选择有RJ号的文件'); return; }
+
+  const apiType = document.getElementById('subApiType')?.value || 'cnb.cool';
+  const apiKey = document.getElementById('subApiKey')?.value || '';
+  const model = document.getElementById('subModel')?.value || '';
+
+  if (!confirm('确定要使用AI翻译字幕标题吗？将自动重命名字幕文件。')) return;
+
+  const result = await API.translateSubtitles({
+    rj_number: selectedFile.rj_number,
+    api_type: apiType,
+    api_key: apiKey,
+    model: model,
+  });
+
+  if (result.error) {
+    alert('翻译失败: ' + result.error);
+    return;
+  }
+
+  let msg = '翻译完成！\n';
+  if (result.renamed && result.renamed.length > 0) {
+    result.renamed.forEach(r => { msg += `${r.original} → ${r.translated}\n`; });
+  } else if (result.translations) {
+    Object.entries(result.translations).forEach(([k, v]) => { msg += `${k} → ${v}\n`; });
+  }
+  alert(msg);
+
+  // Reload subtitles
+  await loadSubtitles(selectedFile.rj_number);
+  await refreshFiles();
+}
+
+async function deleteSubs() {
+  if (!selectedFile || !selectedFile.rj_number) return;
+  if (!confirm('确定要删除该RJ号的所有字幕文件吗？')) return;
+
+  const result = await API.deleteSubtitles({ rj_number: selectedFile.rj_number });
+  if (result.error) {
+    alert('删除失败: ' + result.error);
+    return;
+  }
+
+  await loadSubtitles(selectedFile.rj_number);
+  await refreshFiles();
+}
+
+// ---------------------------------------------------------------------------
+// StreamSaver download
+// ---------------------------------------------------------------------------
+async function downloadZip(rjNumber, btnEl, progressEl) {
+  // Find button and progress elements if not provided
+  if (!btnEl) btnEl = document.getElementById('dlBtn');
+  if (!progressEl) progressEl = document.getElementById('dlProgress');
+  if (btnEl) { btnEl.disabled = true; const orig = btnEl.textContent; btnEl.dataset.origText = orig; btnEl.textContent = '⏳ 准备中...'; }
+
+  const url = `/api/download-zip?rj=${rjNumber}`;
+  let filename = `${rjNumber}.zip`;
+
+  try {
+    // Use streamsaver.js to handle large file download
+    const fileStream = streamSaver.createWriteStream(filename);
+    const writer = fileStream.getWriter();
+
+    const response = await fetch(url);
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({ error: '下载失败' }));
+      throw new Error(err.error || `HTTP ${response.status}`);
+    }
+
+    // Get filename from response header
+    const disp = response.headers.get('Content-Disposition');
+    if (disp) {
+      const m = disp.match(/filename="?([^";]+)"?/);
+      if (m) filename = m[1];
+    }
+
+    const contentLength = parseInt(response.headers.get('Content-Length') || '0', 10);
+    let receivedLength = 0;
+    let startTime = Date.now();
+
+    const reader = response.body.getReader();
+
+    // Show progress UI
+    if (progressEl) {
+      progressEl.innerHTML = `<div class="dl-progress">
+        <div class="dl-progress-bar"><div class="dl-progress-fill" id="dlFill" style="width:0%"></div>
+          <div class="dl-progress-text" id="dlText">0%</div>
+        </div>
+        <div class="dl-progress-detail" id="dlDetail">准备下载...</div>
+      </div>`;
+    }
+
+    const pump = async () => {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        await writer.write(value);
+        receivedLength += value.length;
+
+        // Update progress
+        if (contentLength > 0) {
+          const pct = Math.min(100, (receivedLength / contentLength * 100)).toFixed(1);
+          const fill = document.getElementById('dlFill');
+          const text = document.getElementById('dlText');
+          if (fill) fill.style.width = pct + '%';
+          if (text) text.textContent = pct + '%';
+        }
+
+        const detail = document.getElementById('dlDetail');
+        if (detail) {
+          const elapsed = (Date.now() - startTime) / 1000;
+          const speed = elapsed > 0 ? (receivedLength / elapsed / 1024 / 1024).toFixed(1) : '—';
+          const sizeMB = (receivedLength / 1024 / 1024).toFixed(1);
+          const totalMB = contentLength > 0 ? (contentLength / 1024 / 1024).toFixed(1) + ' MB' : '—';
+          detail.textContent = `${sizeMB} / ${totalMB} MB · ${speed} MB/s`;
+        }
+      }
+    };
+
+    await pump();
+    await writer.close();
+
+    // Download complete
+    if (progressEl) {
+      progressEl.innerHTML = `<div class="dl-progress">
+        <div class="dl-progress-bar"><div class="dl-progress-fill" style="width:100%"></div>
+          <div class="dl-progress-text">✅ 完成</div>
+        </div>
+      </div>`;
+      setTimeout(() => { progressEl.innerHTML = ''; }, 3000);
+    }
+
+  } catch (err) {
+    // Fallback: use regular download link
+    console.warn('StreamSaver download failed, falling back to regular download:', err);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    if (progressEl) progressEl.innerHTML = '';
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = btnEl.dataset.origText || '📦 下载音频+字幕'; }
+  }
+}
+
+async function batchDownload() {
+  // Collect all RJ numbers that have split audio or subtitles
+  const rjs = [...new Set(files.filter(f => f.rj_number && (f.is_split || f.has_subtitles)).map(f => f.rj_number))];
+  if (rjs.length === 0) {
+    alert('没有可下载的RJ（需要有已分割的音频或字幕）');
+    return;
+  }
+
+  // Build a list with download buttons
+  let html = `<h2>📦 批量下载</h2>`;
+  html += `<p style="color:var(--text2);font-size:12px;margin-bottom:12px">共 ${rjs.length} 个RJ可下载，点击单独下载或一键全部下载</p>`;
+  html += `<div style="margin-bottom:12px">
+    <button class="btn btn-primary btn-sm" onclick="batchDownloadAll()" id="batchAllBtn">⬇️ 全部下载</button>
+  </div>`;
+  html += `<div id="batchList">`;
+  rjs.forEach(rj => {
+    const f = files.find(f => f.rj_number === rj);
+    const tags = [];
+    if (f.is_split) tags.push('音频');
+    if (f.has_subtitles) tags.push('字幕');
+    html += `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #e8e8e8">
+      <span class="badge badge-rj">${rj}</span>
+      <span style="flex:1;font-size:12px;color:var(--text2)">${f.title || f.filename}</span>
+      <span style="font-size:11px;color:var(--text2)">${tags.join('+')}</span>
+      <button class="btn btn-sm" onclick="downloadZip('${rj}',this)" id="batchDl_${rj}">⬇️</button>
+    </div>`;
+  });
+  html += `</div>`;
+
+  // Show in modal
+  let modal = document.getElementById('batchModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'batchModal';
+    modal.className = 'modal-overlay';
+    modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = `<div class="modal">${html}<button class="btn btn-sm" style="margin-top:16px" onclick="document.getElementById('batchModal').style.display='none'">关闭</button></div>`;
+  modal.style.display = 'flex';
+
+  // Store RJ list for batch download
+  window._batchRjs = rjs;
+}
+
+async function batchDownloadAll() {
+  const btn = document.getElementById('batchAllBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ 下载中...'; }
+
+  const rjs = window._batchRjs || [];
+  for (let i = 0; i < rjs.length; i++) {
+    const rj = rjs[i];
+    const itemBtn = document.getElementById(`batchDl_${rj}`);
+    if (itemBtn) { itemBtn.disabled = true; itemBtn.textContent = '⏳'; }
+    const url = `/api/download-zip?rj=${rj}`;
+    try {
+      const fileStream = streamSaver.createWriteStream(`${rj}.zip`);
+      const writer = fileStream.getWriter();
+      const response = await fetch(url);
+      if (!response.ok) { if (itemBtn) itemBtn.textContent = '❌'; continue; }
+      const reader = response.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        await writer.write(value);
+      }
+      await writer.close();
+      if (itemBtn) itemBtn.textContent = '✅';
+    } catch (err) {
+      console.warn(`Download ${rj} failed, fallback:`, err);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${rj}.zip`;
+      a.click();
+      if (itemBtn) itemBtn.textContent = '⬇️';
+    }
+  }
+  if (btn) { btn.disabled = false; btn.textContent = '⬇️ 全部下载'; }
+}
+
+// ---------------------------------------------------------------------------
+// Init
+// ---------------------------------------------------------------------------
+refreshFiles();
+</script>
+</body>
+</html>
